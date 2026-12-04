@@ -1,0 +1,12 @@
+.git
+.gitignore
+data/
+config/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+.DS_Store
+docker/
+docs/
+.env

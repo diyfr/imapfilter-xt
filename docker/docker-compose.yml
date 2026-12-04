@@ -1,0 +1,12 @@
+services:
+  imapfilter:
+    image: imapfilter-xt:latest
+    container_name: imapfilter
+    restart: unless-stopped
+    volumes:
+      - ./data:/home/imapfilter/data
+      - ./config:/home/imapfilter/config
+    env_file:
+      - ./config/test.env
+
+      

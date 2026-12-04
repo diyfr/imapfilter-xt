@@ -1,0 +1,44 @@
+version: 1
+rules:
+  - id: trusted_invoice
+    enabled: true
+    priority: 100
+    mode: decisive
+    accounts: [padawan]
+    match:
+      from: [factures@fournisseur.fr]
+      subject_contains: [facture]
+    action:
+      type: move
+      folder: Factures
+
+  - id: known_newsletter
+    enabled: true
+    priority: 80
+    mode: decisive
+    match:
+      from_domain: [newsletter.exemple.fr]
+    action:
+      type: move
+      folder: Newsletters
+
+  - id: suspicious_sender
+    enabled: true
+    priority: 70
+    mode: decisive
+    match:
+      all:
+        - reply_to_differs_from: true
+        - subject_contains: [paiement, urgence]
+    action:
+      type: review
+      folder: A_verifier
+
+  - id: possible_promo
+    enabled: true
+    priority: 10
+    mode: advisory
+    match:
+      subject_contains: [promotion, offre spéciale]
+    action:
+      type: none

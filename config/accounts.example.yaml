@@ -1,0 +1,11 @@
+version: 1
+accounts:
+  - id: padawan
+    server: imap.exemple.fr
+    username: padawan@exemple.fr
+    ssl: true
+    mailbox: INBOX
+    # UIDVALIDITY réel de la boîte INBOX (STATUS INBOX UIDVALIDITY)
+    # Obligatoire tant que l'adaptateur IMAPFilter ne l'expose pas directement.
+    uidvalidity: 123456789
+    secret_env: MAILFILTER_IMAP_PADAWAN
