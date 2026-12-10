@@ -28,11 +28,15 @@ jobs:
         with:
           context: .
           push: true
-          tags: diyfr/if-xt:latest
+          tags: |
+            diyfr/if-xt:latest
+            diyfr/if-xt:${{ github.ref_name }}
 
       - name: Build and push UI image
         uses: docker/build-push-action@v7.4.0
         with:
           context: ./ui
           push: true
-          tags: diyfr/if-xt-ui:latest
+          tags: |
+            diyfr/if-xt-ui:latest
+            diyfr/if-xt-ui:${{ github.ref_name }}
