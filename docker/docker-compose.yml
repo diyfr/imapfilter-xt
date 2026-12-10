@@ -1,7 +1,7 @@
 services:
   imapfilter:
     build: ..
-    image: imapfilter-xt:latest
+    image: if-xt:latest
     container_name: imapfilter
     restart: unless-stopped
     volumes:
@@ -18,7 +18,7 @@ services:
   # Accessible en local uniquement par défaut ; à placer derrière un reverse proxy HTTPS pour un accès distant.
   ui:
     build: ../ui
-    image: imapfilter-xt-ui:latest
+    image: if-xt-ui:latest
     container_name: imapfilter-ui
     restart: unless-stopped
     user: "1000:1000" # même uid que le moteur : SQLite (WAL) doit pouvoir créer le fichier -shm
