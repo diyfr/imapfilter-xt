@@ -1,6 +1,7 @@
 version: 1
 rules:
   - id: trusted_invoice
+    comment: Factures du fournisseur principal, toujours classées.
     enabled: true
     priority: 100
     mode: decisive

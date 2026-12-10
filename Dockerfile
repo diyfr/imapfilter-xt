@@ -51,6 +51,8 @@ RUN apk add --no-cache \
     libssl3 \
     libcrypto3 \
     yaml \
+    openssl \
+    curl \
     ca-certificates
 
 # Copie du binaire imapfilter, de ses scripts système et du module lyaml compilé
@@ -72,17 +74,28 @@ RUN adduser -D -h /home/imapfilter imapfilter
 WORKDIR /home/imapfilter
 # Copie des scripts
 COPY . .
-RUN chmod +x /home/imapfilter/entrypoint.sh && \
+RUN chmod +x /home/imapfilter/entrypoint.sh /home/imapfilter/bin/imap_status.sh /home/imapfilter/bin/healthcheck.sh && \
     mkdir -p /home/imapfilter/data \
              /home/imapfilter/config && \
     chown -R imapfilter:imapfilter /home/imapfilter
 
 USER imapfilter
 # Configuration des variables d'environnement par défaut
-ENV MAILFILTER_DB="/home/imapfilter/data/mailfilter.sqlite3" \
+ENV MAILFILTER_ROOT="/home/imapfilter" \
+    MAILFILTER_DB="/home/imapfilter/data/mailfilter.sqlite3" \
     MAILFILTER_ENGINE="/home/imapfilter/bin/mailfilter.lua" \
-    MAILFILTER_INTERVAL=600
+    MAILFILTER_ACCOUNTS="/home/imapfilter/config/accounts.yaml" \
+    MAILFILTER_RULES="/home/imapfilter/config/rules.yaml" \
+    MAILFILTER_APPLY="false" \
+    MAILFILTER_INTERVAL=600 \
+    MAILFILTER_BACKOFF_MAX=3600 \
+    MAILFILTER_MAX_MOVES=200 \
+    MAILFILTER_MAX_FETCH=500 \
+    MAILFILTER_RETENTION_DAYS=90 \
+    MAILFILTER_LOG_RETENTION_DAYS=30
 
 VOLUME ["/home/imapfilter/data", "/home/imapfilter/config"]
+
+HEALTHCHECK --interval=60s --timeout=5s --start-period=300s --retries=3 CMD ["/home/imapfilter/bin/healthcheck.sh"]
 
 ENTRYPOINT ["/home/imapfilter/entrypoint.sh"]

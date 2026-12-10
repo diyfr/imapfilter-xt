@@ -86,6 +86,19 @@ r = Rules.evaluate(c, {
     headers = {}
 }, 'padawan')
 eq(r.rule_id, 'last', 'OU')
+-- Le domaine est celui de l'adresse, jamais celui d'un faux domaine placé dans le nom d'affichage.
+r = Rules.evaluate(c, {
+    from = 'alice@bad.example <mallory@evil.test>',
+    subject = 'Hello',
+    headers = {}
+}, 'padawan')
+eq(r.decision, 'none', 'from_domain ignore le nom d\'affichage')
+r = Rules.evaluate(c, {
+    from = '"Alice" <alice@Bad.Example>',
+    subject = 'Hello',
+    headers = {}
+}, 'padawan')
+eq(r.rule_id, 'last', 'from_domain sur l\'adresse entre chevrons')
 local ok = pcall(Rules.compile, {
     version = 2,
     rules = {}
@@ -105,3 +118,7 @@ ok = pcall(Rules.compile, {
 });
 eq(ok, false, 'critère inconnu rejeté')
 print('OK - tests du moteur de règles')
+dofile('tests/mime.lua')
+dofile('tests/rules_conformance.lua')
+dofile('tests/llm.lua')
+dofile('tests/pipeline.lua')

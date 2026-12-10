@@ -1,5 +1,12 @@
 config/accounts.yaml
 config/rules.yaml
+config/llm.yaml
+data/
+*.env
+*.sqlite
+*.sqlite3
+*.db
+*.log
 data/*.sqlite3
 data/*.sqlite3-shm
 data/*.sqlite3-wal

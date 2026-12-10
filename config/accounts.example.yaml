@@ -5,7 +5,10 @@ accounts:
     username: padawan@exemple.fr
     ssl: true
     mailbox: INBOX
-    # UIDVALIDITY réel de la boîte INBOX (STATUS INBOX UIDVALIDITY)
-    # Obligatoire tant que l'adaptateur IMAPFilter ne l'expose pas directement.
-    uidvalidity: 123456789
+    # UIDVALIDITY : détecté automatiquement (STATUS via openssl). Facultatif : sert de repli
+    # si la détection échoue ; la valeur du serveur est prioritaire en cas de différence.
+    # uidvalidity: 123456789
+    # port: 993
+    # tls_verify: true   # false pour un certificat auto-signé
+    # create_folders: false   # true : crée les dossiers cibles manquants (sinon l'action est en échec)
     secret_env: MAILFILTER_IMAP_PADAWAN

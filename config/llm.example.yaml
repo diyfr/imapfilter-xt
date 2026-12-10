@@ -1,0 +1,42 @@
+# Classification par LLM des messages sans règle applicable (facultatif).
+# Copier vers config/llm.yaml. Sans ce fichier (ou avec enabled: false), aucun contenu de message n'est envoyé.
+#
+# CONFIDENTIALITÉ : l'expéditeur, le destinataire, le sujet et le début du corps (tronqué) des messages
+# sans règle sont envoyés à `url`. Pour garder les messages chez vous, utilisez un modèle local
+# (ex. Ollama : http://host.docker.internal:11434/v1/chat/completions, sans api_key_env).
+# Un compte peut être exclu avec `llm: false` dans accounts.yaml.
+version: 1
+enabled: true
+
+# API compatible OpenAI « chat/completions »
+url: https://api.openai.com/v1/chat/completions
+api_key_env: OPENAI_API_KEY      # nom de la variable d'environnement ; omettre pour un serveur local sans clé
+
+# Modèles essayés dans l'ordre : on passe au suivant en cas d'échec (délai, erreur HTTP, limite de débit, réponse invalide)
+models: [gpt-4o-mini, gpt-4o]
+
+# false (défaut) : les propositions sont seulement enregistrées (statut « suggested ») et journalisées.
+# true : elles sont exécutées comme les règles (déplacement, soumis à MAILFILTER_APPLY et aux plafonds).
+apply: false
+min_confidence: 0.7              # en dessous, le message reste sans classement
+max_calls_per_run: 100           # garde-fou de coût par exécution (relances comprises)
+timeout_seconds: 60
+response_format: json_object     # json_object | json_schema | none
+# temperature: false             # false : ne pas envoyer le paramètre (certains modèles n'acceptent que la valeur par défaut)
+truncation:                      # caractères envoyés au maximum
+  from: 300
+  subject: 500
+  body: 4000
+
+# Le LLM ne peut choisir que parmi ces catégories ; toute autre réponse est ignorée.
+categories:
+  - name: newsletters
+    folder: Newsletters
+    description: Lettres d'information et mailings dont l'utilisateur s'est abonné
+  - name: promotions
+    folder: Promotions
+    description: Publicités, offres commerciales, codes promo
+  - name: a-verifier
+    folder: A_verifier
+    action: review
+    description: Message suspect (hameçonnage, fausse facture, demande de paiement ou de mot de passe)

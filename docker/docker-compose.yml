@@ -1,5 +1,6 @@
 services:
   imapfilter:
+    build: ..
     image: imapfilter-xt:latest
     container_name: imapfilter
     restart: unless-stopped
@@ -8,5 +9,37 @@ services:
       - ./config:/home/imapfilter/config
     env_file:
       - ./config/test.env
+    environment:
+      MAILFILTER_APPLY: ${MAILFILTER_APPLY:-false}
 
-      
+  # Interface web : consultation (lecture seule sur la base) et éditeur de règles (écrit config/rules.yaml).
+  # Authentification : MAILFILTER_UI_AUTH = basic (défaut) | password | oidc, voir ui/README.md.
+  # En basic et password, MAILFILTER_UI_LOGIN et MAILFILTER_UI_PASSWORD sont obligatoires (docker/.env ou environnement).
+  # Accessible en local uniquement par défaut ; à placer derrière un reverse proxy HTTPS pour un accès distant.
+  ui:
+    build: ../ui
+    image: imapfilter-xt-ui:latest
+    container_name: imapfilter-ui
+    restart: unless-stopped
+    user: "1000:1000" # même uid que le moteur : SQLite (WAL) doit pouvoir créer le fichier -shm
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+      - ./config:/config # écriture de rules.yaml et de son historique rules.yaml.history/
+    environment:
+      MAILFILTER_UI_URL: ${MAILFILTER_UI_URL:-http://localhost:8080}
+      MAILFILTER_UI_AUTH: ${MAILFILTER_UI_AUTH:-basic}
+      MAILFILTER_UI_LOGIN: ${MAILFILTER_UI_LOGIN:-}
+      MAILFILTER_UI_PASSWORD: ${MAILFILTER_UI_PASSWORD:-}
+      MAILFILTER_UI_SESSION_SECRET: ${MAILFILTER_UI_SESSION_SECRET:-}
+      MAILFILTER_UI_SESSION_TTL: ${MAILFILTER_UI_SESSION_TTL:-12h}
+      MAILFILTER_UI_TRUSTED_PROXIES: ${MAILFILTER_UI_TRUSTED_PROXIES:-}
+      MAILFILTER_UI_OIDC_ISSUER: ${MAILFILTER_UI_OIDC_ISSUER:-}
+      MAILFILTER_UI_OIDC_CLIENT_ID: ${MAILFILTER_UI_OIDC_CLIENT_ID:-}
+      MAILFILTER_UI_OIDC_CLIENT_SECRET: ${MAILFILTER_UI_OIDC_CLIENT_SECRET:-}
+      MAILFILTER_UI_OIDC_ALLOWED_USERS: ${MAILFILTER_UI_OIDC_ALLOWED_USERS:-}
+      MAILFILTER_UI_OIDC_ALLOWED_GROUPS: ${MAILFILTER_UI_OIDC_ALLOWED_GROUPS:-}

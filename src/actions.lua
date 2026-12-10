@@ -1,3 +1,4 @@
+local U = require('util')
 
 local M = {}
 
@@ -18,29 +19,80 @@ local function checked(label, fn)
     return value
 end
 
--- Recherche un dossier dans la liste des boîtes disponibles.
-local function folder_exists(account, folder_name)
+-- Les serveurs utilisent '/' ou '.' comme séparateur : on compare sans tenir compte de ce détail.
+local function normalize(name)
+    return (name:gsub('[%./]', '/'))
+end
+
+local function list_folders(conn)
+    if conn.folder_list then
+        return conn.folder_list
+    end
+
     local folders, err = checked('Liste des dossiers', function()
-        return account:list_all()
+        return conn.account:list_all('', '*')
     end)
+
+    if type(folders) ~= 'table' then
+        return nil, err or 'Liste des dossiers : échec'
+    end
+
+    conn.folder_list = folders
+    return folders
+end
+
+-- Retourne le nom réel du dossier (UTF-7 IMAP), false s'il n'existe pas, ou nil + erreur.
+function M.resolve_folder(conn, target, create)
+    conn.folder_map = conn.folder_map or {}
+    if conn.folder_map[target] then
+        return conn.folder_map[target]
+    end
+
+    local wanted = U.imap_utf7(target)
+    local folders, err = list_folders(conn)
 
     if not folders then
         return nil, err
     end
 
-    for _, folder in pairs(folders) do
-        if type(folder) == 'table' then
-            local name = folder.name or folder.mailbox or folder[1]
-
-            if name == folder_name then
-                return true
-            end
-        elseif folder == folder_name then
-            return true
+    local found
+    for _, name in ipairs(folders) do
+        if name == wanted then
+            found = name
+            break
         end
     end
 
-    return false
+    if not found then
+        local normalized = normalize(wanted)
+        for _, name in ipairs(folders) do
+            if type(name) == 'string' and normalize(name) == normalized then
+                found = name
+                break
+            end
+        end
+    end
+
+    if not found and create then
+        local created, create_err = checked('Création du dossier ' .. target, function()
+            return conn.account:create_mailbox(wanted)
+        end)
+        if not created then
+            return nil, create_err or ('Création du dossier impossible : ' .. target)
+        end
+        pcall(function()
+            conn.account:subscribe_mailbox(wanted)
+        end)
+        folders[#folders + 1] = wanted
+        found = wanted
+    end
+
+    if not found then
+        return false
+    end
+
+    conn.folder_map[target] = found
+    return found
 end
 
 function M.execute(conn, msg, action, opts)
@@ -55,8 +107,7 @@ function M.execute(conn, msg, action, opts)
     end
 
     if action.type ~= 'move' and action.type ~= 'review' then
-        return result('failed', 'Action non prise en charge : ' ..
-            tostring(action.type))
+        return result('failed', 'Action non prise en charge : ' .. tostring(action.type))
     end
 
     local target = action.folder
@@ -66,59 +117,38 @@ function M.execute(conn, msg, action, opts)
     end
 
     if opts.apply ~= true then
-        return result(
-            'simulated',
-            'Déplacement simulé vers ' .. target
-        )
+        return result('simulated', 'Déplacement simulé vers ' .. target)
     end
 
-    local exists, err = folder_exists(conn.account, target)
+    local folder, err = M.resolve_folder(conn, target, opts.create_folders == true)
 
-    if exists == nil then
+    if folder == nil then
         return result('failed', err)
     end
 
-    if not exists then
-        return result(
-            'failed',
-            'Dossier cible inexistant : ' .. target
-        )
+    if not folder then
+        return result('failed', 'Dossier cible inexistant : ' .. target)
     end
 
-    -- Vérifier la disponibilité de MOVE.
-    -- Le support réel dépend de la version d'IMAPFilter.
     local mailbox = conn.account[msg.mailbox]
 
-    if not mailbox then
-        return result('failed', "Impossible d'accéder à la boîte source")
+    local destination = conn.account[folder]
+
+    if not mailbox or not destination then
+        return result('failed', "Impossible d'accéder à la boîte source ou cible")
     end
 
-    local message = mailbox[msg.uid]
+    -- Déplacement uniquement : aucune suppression ni purge n'est jamais effectuée.
+    -- Les objets message d'IMAPFilter n'ont que des méthodes de lecture : le déplacement passe par la boîte.
+    local ok, move_err = checked('Déplacement IMAP', function()
+        return mailbox:move_messages(destination, {{mailbox, msg.uid}})
+    end)
 
-    if not message then
-        return result('failed', 'Message introuvable : UID ' ..
-            tostring(msg.uid))
+    if not ok then
+        return result('failed', move_err or 'Échec du déplacement')
     end
 
-    -- Déplacement via l'API IMAPFilter.
-    -- On refuse toute opération destructive non vérifiée.
-    if type(message.move_messages) == 'function' then
-        local ok, move_err = checked('Déplacement IMAP', function()
-            return message:move_messages(conn.account[target])
-        end)
-
-        if not ok then
-            return result('failed', move_err or 'Échec du déplacement')
-        end
-
-        return result('applied', 'Message déplacé vers ' .. target)
-    end
-
-    return result(
-        'failed',
-        'API MOVE non disponible dans cette installation IMAPFilter ; ' ..
-        'aucune suppression ni purge effectuée'
-    )
+    return result('applied', 'Message déplacé vers ' .. folder)
 end
 
 return M

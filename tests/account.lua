@@ -85,16 +85,16 @@ for i, account in ipairs(config.accounts) do
 
     print("[OK] ssl : " .. tostring(account.ssl))
 
-    if account.uidvalidity == nil then
-        fail("Compte " .. i .. " : uidvalidity manquant")
-    end
+    if account.uidvalidity ~= nil then
+        local uidvalidity = tonumber(account.uidvalidity)
+        if not uidvalidity then
+            fail("Compte " .. i .. " : uidvalidity invalide")
+        end
 
-    local uidvalidity = tonumber(account.uidvalidity)
-    if not uidvalidity then
-        fail("Compte " .. i .. " : uidvalidity invalide")
+        print("[OK] uidvalidity (repli) : " .. uidvalidity)
+    else
+        print("[OK] uidvalidity : détection automatique")
     end
-
-    print("[OK] uidvalidity : " .. uidvalidity)
 
     local secret = os.getenv(account.secret_env)
     if not secret or secret == "" then

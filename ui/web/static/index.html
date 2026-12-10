@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>IF-XT UI</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand" id="brand"></div>
+      <nav id="tabs" aria-label="Navigation"></nav>
+      <div class="side-foot" id="engine-status"></div>
+      <div class="user-box" id="user-box"></div>
+    </aside>
+    <section class="main">
+      <header class="topbar">
+        <div class="crumbs" id="crumbs"></div>
+        <div id="top-actions"></div>
+      </header>
+      <main id="view" aria-live="polite"></main>
+    </section>
+  </div>
+  <dialog id="detail"></dialog>
+  <dialog id="editor"></dialog>
+</body>
+</html>

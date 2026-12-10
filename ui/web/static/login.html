@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Connexion · IF-XT UI</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="login.js"></script>
+</head>
+<body class="plain">
+  <main class="login-card">
+    <div class="login-logo" id="logo"></div>
+    <h1>IF-XT UI</h1>
+    <p class="sub">Connectez-vous pour continuer.</p>
+    <form id="login" novalidate>
+      <label class="fld"><span>Identifiant</span>
+        <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </label>
+      <label class="fld"><span>Mot de passe</span>
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <div class="form-error" id="err" role="alert" hidden></div>
+      <button class="primary" type="submit">Se connecter</button>
+    </form>
+  </main>
+</body>
+</html>

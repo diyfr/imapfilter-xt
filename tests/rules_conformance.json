@@ -1,0 +1,120 @@
+{
+  "description": "Corpus de conformité de la validation des règles. Lu par tests/rules_conformance.lua (moteur) et ui/internal/rules (interface web) : les deux implémentations doivent s'accorder sur la validité et sur le chemin de la première erreur.",
+  "cases": [
+    {
+      "name": "document minimal sans règle",
+      "valid": true,
+      "doc": {"version": 1, "rules": []}
+    },
+    {
+      "name": "règle complète",
+      "valid": true,
+      "doc": {"version": 1, "rules": [{
+        "id": "trusted_invoice", "comment": "Factures du fournisseur", "enabled": true, "priority": 100, "mode": "decisive",
+        "accounts": ["padawan"],
+        "match": {"from": ["factures@fournisseur.fr"], "subject_contains": "facture", "has_attachment": true,
+                  "headers": {"List-Id": ["news"], "X-Spam": "yes"}},
+        "action": {"type": "move", "folder": "Factures"}
+      }]}
+    },
+    {
+      "name": "groupes imbriqués all any not except",
+      "valid": true,
+      "doc": {"version": 1, "rules": [{
+        "id": "nested",
+        "match": {"all": [{"any": [{"from_domain": "a.fr"}, {"to": "b@c.fr"}]}, {"not": {"body_contains": "x"}}],
+                  "except": {"reply_to_differs_from": false}},
+        "action": {"type": "review", "folder": "A_verifier"}
+      }]}
+    },
+    {
+      "name": "règle indicative sans action",
+      "valid": true,
+      "doc": {"version": 1, "rules": [{"id": "advice", "mode": "advisory", "match": {"subject_contains": ["promo"]}, "action": {"type": "none"}}]}
+    },
+    {
+      "name": "valeurs numériques et booléennes acceptées comme critères",
+      "valid": true,
+      "doc": {"version": 1, "rules": [{"id": "n", "match": {"subject_contains": 2026}, "action": {"type": "none"}}]}
+    },
+
+    {"name": "version absente", "valid": false, "path": "version", "doc": {"rules": []}},
+    {"name": "mauvaise version", "valid": false, "path": "version", "doc": {"version": 2, "rules": []}},
+    {"name": "clé de premier niveau inconnue", "valid": false, "path": "document", "doc": {"version": 1, "rules": [], "extra": 1}},
+    {"name": "document non objet", "valid": false, "path": "document", "doc": [1, 2]},
+    {"name": "rules absent", "valid": false, "path": "rules", "doc": {"version": 1}},
+    {"name": "rules non liste", "valid": false, "path": "rules", "doc": {"version": 1, "rules": "x"}},
+
+    {"name": "règle non objet", "valid": false, "path": "rules[1]", "doc": {"version": 1, "rules": ["x"]}},
+    {"name": "clé de règle inconnue", "valid": false, "path": "rules[1]",
+     "doc": {"version": 1, "rules": [{"id": "a", "colour": "red", "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "id absent", "valid": false, "path": "rules[1].id",
+     "doc": {"version": 1, "rules": [{"match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "id vide", "valid": false, "path": "rules[1].id",
+     "doc": {"version": 1, "rules": [{"id": "", "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "id avec caractères interdits", "valid": false, "path": "rules[1].id",
+     "doc": {"version": 1, "rules": [{"id": "a b", "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "id dupliqué", "valid": false, "path": "rules[2].id",
+     "doc": {"version": 1, "rules": [
+       {"id": "a", "match": {"from": "a@b.fr"}, "action": {"type": "none"}},
+       {"id": "a", "match": {"from": "c@d.fr"}, "action": {"type": "none"}}]}},
+    {"name": "commentaire non texte", "valid": false, "path": "rules[1].comment",
+     "doc": {"version": 1, "rules": [{"id": "a", "comment": 3, "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "enabled non booléen", "valid": false, "path": "rules[1].enabled",
+     "doc": {"version": 1, "rules": [{"id": "a", "enabled": "oui", "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "priority non numérique", "valid": false, "path": "rules[1].priority",
+     "doc": {"version": 1, "rules": [{"id": "a", "priority": "haute", "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "mode invalide", "valid": false, "path": "rules[1].mode",
+     "doc": {"version": 1, "rules": [{"id": "a", "mode": "maybe", "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "accounts vide", "valid": false, "path": "rules[1].accounts",
+     "doc": {"version": 1, "rules": [{"id": "a", "accounts": [], "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+    {"name": "accounts non texte", "valid": false, "path": "rules[1].accounts[1]",
+     "doc": {"version": 1, "rules": [{"id": "a", "accounts": [3], "match": {"from": "a@b.fr"}, "action": {"type": "none"}}]}},
+
+    {"name": "match absent", "valid": false, "path": "rules[1].match",
+     "doc": {"version": 1, "rules": [{"id": "a", "action": {"type": "none"}}]}},
+    {"name": "match vide (attraperait tout)", "valid": false, "path": "rules[1].match",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {}, "action": {"type": "none"}}]}},
+    {"name": "critère inconnu", "valid": false, "path": "rules[1].match",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"bogus": true}, "action": {"type": "none"}}]}},
+    {"name": "critère inconnu dans un groupe", "valid": false, "path": "rules[1].match.all[2]",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"all": [{"from": "a@b.fr"}, {"bogus": 1}]}, "action": {"type": "none"}}]}},
+    {"name": "all vide", "valid": false, "path": "rules[1].match.all",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"all": []}, "action": {"type": "none"}}]}},
+    {"name": "any non liste", "valid": false, "path": "rules[1].match.any",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"any": "x"}, "action": {"type": "none"}}]}},
+    {"name": "not vide", "valid": false, "path": "rules[1].match.not",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"not": {}}, "action": {"type": "none"}}]}},
+    {"name": "except non objet", "valid": false, "path": "rules[1].match.except",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"except": "x"}, "action": {"type": "none"}}]}},
+    {"name": "critère texte vide", "valid": false, "path": "rules[1].match.subject_contains",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"subject_contains": ""}, "action": {"type": "none"}}]}},
+    {"name": "critère texte blanc dans une liste", "valid": false, "path": "rules[1].match.subject_contains",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"subject_contains": ["ok", "  "]}, "action": {"type": "none"}}]}},
+    {"name": "liste de critère vide", "valid": false, "path": "rules[1].match.from",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": []}, "action": {"type": "none"}}]}},
+    {"name": "valeur de critère imbriquée", "valid": false, "path": "rules[1].match.from",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": [["a@b.fr"]]}, "action": {"type": "none"}}]}},
+    {"name": "has_attachment non booléen", "valid": false, "path": "rules[1].match.has_attachment",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"has_attachment": "oui"}, "action": {"type": "none"}}]}},
+    {"name": "reply_to_differs_from non booléen", "valid": false, "path": "rules[1].match.reply_to_differs_from",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"reply_to_differs_from": 1}, "action": {"type": "none"}}]}},
+    {"name": "headers vide", "valid": false, "path": "rules[1].match.headers",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"headers": {}}, "action": {"type": "none"}}]}},
+    {"name": "headers en liste", "valid": false, "path": "rules[1].match.headers",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"headers": ["x"]}, "action": {"type": "none"}}]}},
+    {"name": "valeur d'en-tête vide", "valid": false, "path": "rules[1].match.headers.X-Spam",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"headers": {"X-Spam": ""}}, "action": {"type": "none"}}]}},
+
+    {"name": "action absente", "valid": false, "path": "rules[1].action",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": "a@b.fr"}}]}},
+    {"name": "clé d'action inconnue", "valid": false, "path": "rules[1].action",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": "a@b.fr"}, "action": {"type": "none", "delete": true}}]}},
+    {"name": "type d'action inconnu", "valid": false, "path": "rules[1].action.type",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": "a@b.fr"}, "action": {"type": "delete"}}]}},
+    {"name": "move sans dossier", "valid": false, "path": "rules[1].action.folder",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": "a@b.fr"}, "action": {"type": "move"}}]}},
+    {"name": "review avec dossier blanc", "valid": false, "path": "rules[1].action.folder",
+     "doc": {"version": 1, "rules": [{"id": "a", "match": {"from": "a@b.fr"}, "action": {"type": "review", "folder": "  "}}]}}
+  ]
+}

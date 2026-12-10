@@ -8,5 +8,6 @@ config/
 *.log
 .DS_Store
 docker/
+ui/
 docs/
 .env
