@@ -40,3 +40,23 @@ jobs:
           tags: |
             diyfr/if-xt-ui:latest
             diyfr/if-xt-ui:${{ github.ref_name }}
+
+      - name: Update engine image description
+        uses: peter-evans/dockerhub-description@v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: diyfr/if-xt
+          short-description: Self-hosted IMAP email filtering with Lua, SQLite, YAML and optional LLM.
+          readme-filepath: ./README.md
+          enable-url-completion: true
+
+      - name: Update UI image description
+        uses: peter-evans/dockerhub-description@v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: diyfr/if-xt-ui
+          short-description: Web UI to inspect imapfilter-xt decisions and edit filtering rules.
+          readme-filepath: ./ui/README.md
+          enable-url-completion: true
