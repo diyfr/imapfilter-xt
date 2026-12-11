@@ -1,5 +1,7 @@
 import { h, setChildren, api, send, fmtDate, fmtShort, relTime, facets, icon, pill } from './lib.js';
 import { rulesView } from './rules.js';
+import { llmView } from './llm.js';
+import { accountsView } from './accounts.js';
 
 const view = document.getElementById('view');
 const detail = document.getElementById('detail');
@@ -407,11 +409,13 @@ const VIEWS = {
   '/logs': { fn: logsView, title: 'Journal', layout: 'fill', readonly: true },
   '/summary': { fn: summaryView, title: 'Synthèse', layout: 'scroll', readonly: true },
   '/rules': { fn: rulesView, title: 'Règles', layout: 'scroll', readonly: false },
+  '/llm': { fn: llmView, title: 'Configuration LLM', layout: 'scroll', readonly: false },
+  '/accounts': { fn: accountsView, title: 'Comptes', layout: 'scroll', readonly: false },
 };
 
 const NAV = [
   ['Données', [['/decisions', 'Décisions', 'list'], ['/logs', 'Journal', 'scroll'], ['/summary', 'Synthèse', 'chart']]],
-  ['Configuration', [['/rules', 'Règles', 'sliders']]],
+  ['Configuration', [['/rules', 'Règles', 'sliders'], ['/llm', 'Configuration LLM', 'llm'], ['/accounts', 'Comptes', 'user']]],
 ];
 
 function buildShell() {

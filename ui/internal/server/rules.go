@@ -234,7 +234,11 @@ type saveResponse struct {
 }
 
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".rules-*.tmp")
+	return writeAtomicPattern(path, data, mode, ".rules-*.tmp")
+}
+
+func writeAtomicPattern(path string, data []byte, mode os.FileMode, pattern string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), pattern)
 	if err != nil {
 		return err
 	}

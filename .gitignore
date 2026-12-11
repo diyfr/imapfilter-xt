@@ -16,3 +16,4 @@ INSTRUCTIONS.md
 docker/config/
 docker/data/
 tests/test*.lua
+coverage.out

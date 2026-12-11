@@ -1,4 +1,4 @@
-// Package server expose en lecture seule les données du moteur mailfilter (API JSON + pages embarquées).
+// Package server expose les données du moteur et les éditeurs de configuration (API JSON + pages embarquées).
 package server
 
 import (
@@ -23,10 +23,12 @@ import (
 
 // Config regroupe les paramètres du serveur.
 type Config struct {
-	PublicURL *url.URL // URL d'accès à l'interface ; son origine est la seule autorisée en CORS
-	Login     string
-	Password  string
-	RulesPath string // fichier de règles modifiable par l'éditeur ; vide : éditeur désactivé
+	PublicURL    *url.URL // URL d'accès à l'interface ; son origine est la seule autorisée en CORS
+	Login        string
+	Password     string
+	RulesPath    string // fichier de règles modifiable par l'éditeur ; vide : éditeur désactivé
+	LLMPath      string // fichier llm.yaml modifiable par l'éditeur ; vide : éditeur désactivé
+	AccountsPath string // fichier accounts.yaml modifiable par l'éditeur ; vide : éditeur désactivé
 
 	Auth           string        // AuthBasic (défaut), AuthPassword ou AuthOIDC
 	SessionSecret  string        // clé de signature des sessions ; vide : générée à chaque démarrage
@@ -42,12 +44,14 @@ const (
 )
 
 type Server struct {
-	origin  string
-	creds   credentials
-	limiter *limiter
-	store   *store.Store
-	rules   *rulesFile
-	handler http.Handler
+	origin   string
+	creds    credentials
+	limiter  *limiter
+	store    *store.Store
+	rules    *rulesFile
+	llm      *llmFile
+	accounts *accountsFile
+	handler  http.Handler
 
 	mode      string
 	signer    signer
@@ -69,6 +73,8 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 		limiter:   newLimiter(),
 		store:     st,
 		rules:     newRulesFile(cfg.RulesPath),
+		llm:       newLLMFile(cfg.LLMPath),
+		accounts:  newAccountsFile(cfg.AccountsPath),
 		mode:      cfg.Auth,
 		ttl:       cfg.SessionTTL,
 		secure:    cfg.PublicURL.Scheme == "https",
@@ -109,6 +115,12 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	api.HandleFunc("POST /api/rules/validate", s.validateRules)
 	api.HandleFunc("GET /api/rules/history", s.rulesHistory)
 	api.HandleFunc("GET /api/rules/history/{name}", s.rulesHistoryItem)
+	api.HandleFunc("GET /api/llm", s.getLLM)
+	api.HandleFunc("POST /api/llm/validate", s.validateLLM)
+	api.HandleFunc("PUT /api/llm", s.saveLLM)
+	api.HandleFunc("GET /api/accounts", s.getAccounts)
+	api.HandleFunc("POST /api/accounts/validate", s.validateAccounts)
+	api.HandleFunc("PUT /api/accounts", s.saveAccounts)
 	api.Handle("GET /", http.FileServerFS(web))
 
 	root := http.NewServeMux()
@@ -341,6 +353,8 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	}
 	cfg.PublicURL = u
 	cfg.RulesPath = strings.TrimSpace(getenv("MAILFILTER_RULES"))
+	cfg.LLMPath = strings.TrimSpace(getenv("MAILFILTER_LLM"))
+	cfg.AccountsPath = strings.TrimSpace(getenv("MAILFILTER_ACCOUNTS"))
 	cfg.Login = getenv("MAILFILTER_UI_LOGIN")
 	cfg.Password = getenv("MAILFILTER_UI_PASSWORD")
 

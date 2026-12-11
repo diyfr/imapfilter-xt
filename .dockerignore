@@ -11,3 +11,4 @@ docker/
 ui/
 docs/
 .env
+coverage.out

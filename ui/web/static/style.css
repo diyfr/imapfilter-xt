@@ -271,6 +271,8 @@ a.stat:hover { background: var(--hover); }
 .banner.ok { background: #effaf3; border-color: #bfe8cd; color: #136a3a; }
 .banner.error { background: #fff4f4; border-color: #f5c2c2; color: #b3202a; }
 .banner.info { background: var(--accent-soft); border-color: #c5d2fb; color: #243f9c; }
+.banner.warning { background: #fff8e9; border-color: #f0d7a2; color: #8a4e08; }
+.banner ul { margin: 6px 0 0; padding-left: 20px; }
 .banner button { margin-left: 10px; }
 
 .rules { display: grid; gap: 8px; }

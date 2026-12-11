@@ -1,9 +1,9 @@
 # MailFilter UI
 
-Interface web de [imapfilter-xt](../README.md) : **consultation** des décisions du moteur (lecture seule sur la base SQLite) et **éditeur de règles** (écrit `rules.yaml`). Serveur Go autonome, pages en JavaScript vanilla embarquées dans le binaire, conteneur séparé du moteur.
+Interface web de [imapfilter-xt](../README.md) : **consultation** des décisions du moteur (lecture seule sur la base SQLite) et éditeurs de configuration pour `rules.yaml`, `llm.yaml` et `accounts.yaml`. Serveur Go autonome, pages en JavaScript vanilla embarquées dans le binaire, conteneur séparé du moteur.
 
 - Go ≥ 1.27, `net/http` de la bibliothèque standard, pas de framework.
-- Deux dépendances : [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite) (SQLite en Go pur, donc sans CGO) et [`go.yaml.in/yaml/v3`](https://pkg.go.dev/go.yaml.in/yaml/v3) (lecture/écriture des règles).
+- Dépendances : [`modernc.org/sqlite`](https://pkg.go.dev/modernc.org/sqlite) (SQLite en Go pur, donc sans CGO) et [`go.yaml.in/yaml/v3`](https://pkg.go.dev/go.yaml.in/yaml/v3) (lecture/écriture des YAML).
 - Côté navigateur : modules ES natifs, aucune bibliothèque, aucun build.
 - Image `scratch` d'environ 15 Mo.
 
@@ -25,6 +25,7 @@ cd ui
 MAILFILTER_UI_URL=http://localhost:8080 \
 MAILFILTER_UI_LOGIN=admin MAILFILTER_UI_PASSWORD=secret \
 MAILFILTER_DB=../data/mailfilter.sqlite3 MAILFILTER_RULES=../config/rules.yaml \
+MAILFILTER_LLM=../config/llm.yaml MAILFILTER_ACCOUNTS=../config/accounts.yaml \
 go run ./cmd/server
 ```
 
@@ -44,7 +45,9 @@ Uniquement par variables d'environnement.
 | `MAILFILTER_UI_TRUSTED_PROXIES` | réseaux privés et loopback | Proxys dont l'en-tête `X-Forwarded-For` est cru (CIDR ou IP, séparés par des virgules). |
 | `MAILFILTER_UI_OIDC_*` | — | Mode `oidc` uniquement : voir ci-dessous. |
 | `MAILFILTER_DB` | `/data/mailfilter.sqlite3` | Base du moteur, ouverte en lecture seule. |
-| `MAILFILTER_RULES` | `/config/rules.yaml` (dans l'image) | Fichier de règles modifiable. Vide : éditeur désactivé, la consultation reste disponible. |
+| `MAILFILTER_RULES` | `/config/rules.yaml` (dans l'image) | Fichier de règles modifiable. Vide : éditeur de règles désactivé. |
+| `MAILFILTER_LLM` | `/config/llm.yaml` (dans l'image) | Fichier de configuration LLM modifiable. Vide : éditeur LLM désactivé. Pour un chemin personnalisé, définissez la variable dans l'environnement du service `ui` aussi. La clé API reste dans une variable d'environnement ; seul son nom est enregistré dans ce fichier. |
+| `MAILFILTER_ACCOUNTS` | `/config/accounts.yaml` (dans l'image) | Fichier de comptes modifiable. Vide : éditeur de comptes désactivé. Les valeurs de `secret_env` sont uniquement des noms de variables ; les secrets IMAP ne sont ni lus ni renvoyés par l'interface. |
 | `MAILFILTER_UI_ADDR` | `:8080` | Adresse d'écoute. |
 | `MAILFILTER_STATUS_FILE` | `<dossier de la base>/last_run` | Fichier d'état du dernier cycle écrit par le moteur (affiché dans la synthèse). |
 
@@ -122,6 +125,8 @@ Le proxy doit transmettre `Host` et `X-Forwarded-For`. L'adresse réelle du clie
 | **Journal** | Entrées du journal de traitement filtrables par niveau, événement, compte, UID, texte et période. |
 | **Synthèse** | Compteurs et liens vers les listes filtrées, activité par jour, répartitions (statuts, décisions, origines, règles, comptes), état et pauses des comptes, usage du LLM, date du dernier cycle. |
 | **Règles** | Éditeur de règles, voir ci-dessous. |
+| **Configuration LLM** | Formulaire d'édition de `llm.yaml` : endpoint, modèles, limites, options et catégories. |
+| **Comptes** | Formulaire d'édition de `accounts.yaml` : comptes IMAP, options TLS et noms des variables d'environnement de secrets. |
 
 Les filtres, le tri et la page courante sont dans l'URL (`#/decisions?status=failed&page=2`) : un état est partageable et rechargeable. L'expéditeur, le sujet, etc. ne sont affichés que si le moteur les enregistre (`MAILFILTER_STORE_HEADERS`, activé par défaut) ; la base d'un moteur plus ancien est lue sans erreur, les colonnes manquantes restent vides.
 
@@ -140,6 +145,20 @@ L'édition se fait par formulaires contextuels ; **le YAML est un résultat**, a
 - **Modification concurrente** : chaque lecture renvoie une révision (empreinte du contenu) ; un enregistrement fondé sur une révision périmée est refusé (409). Un fichier modifié ailleurs n'est jamais écrasé en silence.
 - **Fichier illisible ou invalide** : il est affiché avec ses erreurs ; il peut être remplacé en enregistrant (l'ancienne version est conservée).
 - **Commentaires** : chaque règle a un champ `comment`. Les commentaires `#` d'un YAML édité à la main ne sont pas conservés ; l'éditeur le signale. Le moteur prend en compte le nouveau fichier à son prochain cycle.
+
+## Éditeur de configuration LLM
+
+L'onglet **Configuration LLM** édite le endpoint, les modèles essayés, les catégories et les options de traitement. La validation reprend les contraintes du moteur Lua et vérifie aussi les clés inconnues, les limites de taille et les valeurs numériques. La valeur de `api_key_env` est seulement le nom d'une variable : aucune clé secrète n'est lue ni enregistrée par l'interface.
+
+L'enregistrement est atomique, conserve les permissions et refuse les révisions périmées (409). La version remplacée est sauvegardée dans `llm.yaml.history/` (30 dernières versions). Les commentaires YAML ne sont pas recopiés dans la nouvelle version, mais l'ancienne version complète est sauvegardée.
+
+L'API n'effectue aucun appel au fournisseur LLM. Elle signale toutefois quand un endpoint non local peut recevoir le contenu des messages, et avertit si `apply: true` peut entraîner des déplacements automatiques. Toute personne autorisée à se connecter à l'interface peut modifier cette configuration, comme les règles.
+
+## Éditeur de comptes
+
+La page **Comptes** lit et édite `accounts.yaml` via l'API, valide les champs et affiche les avertissements TLS et de création de dossiers. L'interface ne vérifie jamais si les secrets nommés par `secret_env` existent et ne propose pas de test de connexion IMAP : ces secrets restent dans l'environnement du moteur.
+
+L'écriture est atomique, conserve les permissions et refuse les révisions périmées (409). Les versions remplacées sont sauvegardées dans `accounts.yaml.history/` (30 dernières). Les commentaires YAML ne sont pas conservés dans le nouveau fichier, mais la version précédente complète est sauvegardée. La validation refuse les champs inconnus et retire les champs inconnus des réponses de lecture.
 
 ### Une validation, deux implémentations
 
@@ -167,8 +186,15 @@ Tout est sous authentification (voir ci-dessus), sauf `/healthz` et `/auth/*`. `
 | `PUT /api/rules` | `{"doc": …, "revision": "…"}` : valide et écrit. 422 si invalide, 409 si révision périmée. |
 | `GET /api/rules/history` | Versions sauvegardées. |
 | `GET /api/rules/history/{name}` | Contenu d'une version. |
+| `GET /api/llm` | Configuration LLM, révision, problèmes, avertissements, YAML et état (`available`, `writable`, `exists`). |
+| `POST /api/llm/validate` | `{"doc": …}` → `{ok, issues, warnings, yaml}`. N'écrit rien. |
+| `PUT /api/llm` | `{"doc": …, "revision": "…"}` : valide et écrit atomiquement. 422 si invalide, 409 si révision périmée ; l'ancienne version est sauvegardée. |
+| `GET /api/accounts` | Comptes, révision, problèmes, avertissements, YAML et état (`available`, `writable`, `exists`). Les valeurs de secrets ne sont jamais renvoyées. |
+| `POST /api/accounts/validate` | `{"doc": …}` → `{ok, issues, warnings, yaml}`. N'écrit rien et ne vérifie pas les variables d'environnement. |
+| `PUT /api/accounts` | `{"doc": …, "revision": "…"}` : valide et écrit atomiquement. 422 si invalide, 409 si révision périmée ; l'ancienne version est sauvegardée. |
 
 Le document de règles a exactement la forme du YAML (`{"version": 1, "rules": [...]}`).
+Le document de comptes suit la forme de [../config/accounts.example.yaml](../config/accounts.example.yaml) (`{"version": 1, "accounts": [...]}`).
 
 ## Sécurité
 
@@ -183,7 +209,7 @@ Le document de règles a exactement la forme du YAML (`{"version": 1, "rules": [
 Limites à connaître :
 
 - **Pas de TLS** dans l'application : le reverse proxy HTTPS est obligatoire hors de la machine (sans lui, mot de passe et cookies circulent en clair). Évitez d'exposer l'interface sur Internet sans fournisseur d'identité.
-- **Pas de rôles** : toute personne authentifiée (ou admise par OIDC) peut consulter **et** modifier le filtrage.
+- **Pas de rôles** : toute personne authentifiée (ou admise par OIDC) peut consulter et modifier les règles, les comptes ainsi que la configuration LLM, notamment le fournisseur et `apply`.
 - **Sessions sans état** : pas de révocation individuelle ; changer `MAILFILTER_UI_SESSION_SECRET` les ferme toutes.
 - **Accès en écriture à `config/`** : le renommage atomique impose de monter le dossier, pas le seul fichier ; le conteneur peut donc modifier aussi `accounts.yaml` (identifiants de compte, sans mot de passe) et `llm.yaml`.
 - **uid** : la base SQLite est en mode WAL ; le conteneur doit pouvoir créer le fichier `-shm` à côté d'elle, d'où l'uid identique à celui du moteur. Les dossiers `data/` et `config/` doivent être accessibles en écriture pour cet uid.
@@ -194,15 +220,19 @@ Limites à connaître :
 ui/
 ├── cmd/server/main.go            point d'entrée, arrêt propre, option -healthcheck
 ├── internal/
-│   ├── server/                   routes, authentification, CORS, en-têtes, API des données et des règles
+│   ├── server/                   routes, authentification, CORS, en-têtes, API des données et des éditeurs
 │   ├── store/                    accès SQLite en lecture seule (filtres, pagination, synthèse, facettes)
-│   └── rules/                    validation, lecture et écriture YAML du fichier de règles
+│   ├── rules/                    validation, lecture et écriture YAML du fichier de règles
+│   ├── llmconfig/                validation, lecture et écriture YAML de llm.yaml
+│   └── accountsconfig/           validation, lecture et écriture YAML de accounts.yaml
 ├── web/
 │   ├── embed.go                  go:embed des pages
 │   └── static/
 │       ├── index.html, style.css
 │       ├── app.js                routage par fragment, vues Décisions, Journal, Synthèse
 │       ├── rules.js              éditeur de règles
+│       ├── llm.js                éditeur de configuration LLM
+│       ├── accounts.js           éditeur de comptes
 │       └── lib.js                utilitaires partagés (DOM, appels API)
 ├── Dockerfile                    build Go puis image scratch
 └── go.mod
@@ -212,3 +242,37 @@ Deux choix à garder en tête pour la maintenance :
 
 - Le schéma SQLite est la propriété du moteur (`src/store.lua`). Le serveur lit le schéma réel (colonnes et tables présentes) et s'y adapte ; il ne crée ni ne modifie jamais rien. Un changement de schéma côté moteur se répercute dans `internal/store` et dans les tests, dont la base de test recopie ce schéma.
 - Les pages sont servies depuis le binaire : toute modification de `web/static/` demande de reconstruire l'image.
+
+
+
+### Rappels commandes usuelles de dev Golang
+
+
+Mettre à jour la version Goland  
+```bash
+go mod edit -go 1.27.0 
+```
+> Changement de version -> Impacts : Version de l'image Docker de base dans Dockerfile + Image de build dans le Jenkinsfile  
+> Possible impact sur le debugger -> `go install github.com/go-delve/delve/cmd/dlv@latest`
+
+Mettre à jour les dépendances    
+```bash
+go get -u ./...
+```
+
+Vérifier les CVEs  
+```bash
+govulncheck ./...
+```
+> Si MAJ de la version de Golang majeure (ex: 1.25 -> 1.26) il faudra mettre à jour ce scanner de vulnérabilités  `go install golang.org/x/vuln/cmd/govulncheck@latest`
+
+Lancer les test
+```bash
+go clean -testcache
+go test -v -coverprofile="coverage.out" ./...  
+go tool cover -func coverage.out
+```
+Détail couverture TU par fichier
+```bash
+go tool cover -html coverage.out
+```

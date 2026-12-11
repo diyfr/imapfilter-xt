@@ -1,4 +1,4 @@
-// Commande server : interface web (consultation et éditeur de règles) du moteur mailfilter.
+// Commande server : interface web (consultation et éditeurs de configuration) du moteur mailfilter.
 //
 // Variables d'environnement (voir ui/README.md pour la liste complète) :
 //
@@ -7,6 +7,9 @@
 //	MAILFILTER_UI_LOGIN     identifiant (modes basic et password)
 //	MAILFILTER_UI_PASSWORD  mot de passe (modes basic et password)
 //	MAILFILTER_DB           base SQLite du moteur (défaut /data/mailfilter.sqlite3)
+//	MAILFILTER_RULES        fichier rules.yaml modifiable (optionnel)
+//	MAILFILTER_LLM          fichier llm.yaml modifiable (optionnel)
+//	MAILFILTER_ACCOUNTS     fichier accounts.yaml modifiable (optionnel)
 //	MAILFILTER_UI_ADDR      adresse d'écoute (défaut :8080)
 package main
 

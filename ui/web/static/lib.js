@@ -116,9 +116,10 @@ const ICONS = {
   mailbox: [P('M4 8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v10H4z'), P('M4 13h5l1.5 2h3L15 13h5')],
   logo: [P('M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z'), P('M4 8l8 5 8-5')],
   logout: [P('M10 5H6.5A2.5 2.5 0 0 0 4 7.5v9A2.5 2.5 0 0 0 6.5 19H10'), P('M15 8l4 4-4 4M19 12H9')],
+  llm: [P('M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1.5 14.5h-3v-3h3zm0-4.5h-3V7h3z')],
 };
 
-export function icon(name, size = 15) {
+export function   icon(name, size = 15) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor',
     'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' })) svg.setAttribute(k, v);

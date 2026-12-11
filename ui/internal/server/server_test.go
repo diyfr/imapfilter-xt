@@ -307,8 +307,17 @@ func TestLastRun(t *testing.T) {
 func TestConfigFromEnv(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	good := map[string]string{"MAILFILTER_UI_URL": "https://mail.example.org", "MAILFILTER_UI_LOGIN": "a", "MAILFILTER_UI_PASSWORD": "b"}
-	if _, err := ConfigFromEnv(env(good)); err != nil {
+	cfg, err := ConfigFromEnv(env(good))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if cfg.AccountsPath != "" {
+		t.Fatalf("chemin accounts.yaml inattendu sans variable : %q", cfg.AccountsPath)
+	}
+	good["MAILFILTER_ACCOUNTS"] = "/config/accounts.yaml"
+	cfg, err = ConfigFromEnv(env(good))
+	if err != nil || cfg.AccountsPath != "/config/accounts.yaml" {
+		t.Fatalf("MAILFILTER_ACCOUNTS : %q, %v", cfg.AccountsPath, err)
 	}
 	for name, mod := range map[string]func(map[string]string){
 		"url absente":       func(m map[string]string) { delete(m, "MAILFILTER_UI_URL") },

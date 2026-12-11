@@ -88,14 +88,14 @@ Quand **aucune règle ne s'applique** à un message, il peut être soumis à un 
 - **Confidentialité** : l'expéditeur, le destinataire, le sujet et le début du corps des messages sans règle sont envoyés à `url`. Pour les garder chez vous, utilisez un modèle local ; un compte peut être exclu avec `llm: false` dans `accounts.yaml`.
 - Modifier les catégories ou le prompt reclasse les messages restés sans règle. Le suivi des appels et des jetons figure dans la sortie de chaque cycle.
 
-## Interface web : consultation et éditeur de règles
+## Interface web : consultation et éditeurs de configuration
 
 Le dossier [ui/](ui) contient un serveur Go autonome (conteneur séparé du moteur, image `scratch` d'environ 15 Mo, pages JavaScript vanilla embarquées) qui offre :
 
 - **Consultation** (lecture seule sur la base) : décisions avec filtres, tri, pagination et export CSV ; journal ; synthèse (compteurs, activité, état des comptes, usage du LLM).
-- **Éditeur de règles** : édition par formulaires contextuels, validation par le serveur, enregistrement atomique avec historique des versions et détection des modifications concurrentes. Le YAML n'est qu'un résultat, jamais saisi.
+- **Éditeurs de règles, LLM et comptes** : formulaires, validation par le serveur, enregistrement atomique avec sauvegarde des versions et détection des modifications concurrentes. Le YAML n'est qu'un résultat, jamais saisi.
 
-Il se configure par variables d'environnement : `MAILFILTER_UI_URL` (URL publique, origine autorisée en CORS) est obligatoire ; `MAILFILTER_DB`, `MAILFILTER_RULES` et `MAILFILTER_UI_ADDR` ont des valeurs par défaut. L'authentification se choisit avec `MAILFILTER_UI_AUTH` : `basic` (défaut, identifiant et mot de passe), `password` (page de connexion et session par cookie) ou `oidc` (OpenID Connect, par exemple [Pocket ID](https://github.com/pocket-id/pocket-id)). Le service `ui` de [docker/docker-compose.yml](docker/docker-compose.yml) partage `data/` (base) et `config/` (règles, en écriture) avec le moteur et n'écoute que sur `127.0.0.1:8080` ; il n'y a pas de TLS dans l'application, l'interface est prévue derrière un reverse proxy HTTPS.
+Il se configure par variables d'environnement : `MAILFILTER_UI_URL` (URL publique, origine autorisée en CORS) est obligatoire ; `MAILFILTER_DB`, `MAILFILTER_RULES`, `MAILFILTER_LLM`, `MAILFILTER_ACCOUNTS` et `MAILFILTER_UI_ADDR` ont des valeurs par défaut dans l'image. L'authentification se choisit avec `MAILFILTER_UI_AUTH` : `basic` (défaut, identifiant et mot de passe), `password` (page de connexion et session par cookie) ou `oidc` (OpenID Connect, par exemple [Pocket ID](https://github.com/pocket-id/pocket-id)). Le service `ui` de [docker/docker-compose.yml](docker/docker-compose.yml) partage `data/` (base) et `config/` (règles, comptes et configuration LLM, en écriture) avec le moteur et n'écoute que sur `127.0.0.1:8080` ; il n'y a pas de TLS dans l'application, l'interface est prévue derrière un reverse proxy HTTPS.
 
 ```sh
 cd docker
@@ -106,7 +106,7 @@ docker compose up -d --build        # moteur + interface, puis http://localhost:
 Points à retenir :
 
 - La validation des règles existe en Lua (moteur) et en Go (éditeur) ; les deux sont comparées par le corpus [tests/rules_conformance.json](tests/rules_conformance.json). Toute évolution de ce qui est valide se fait des deux côtés.
-- L'éditeur écrit dans `config/` : le conteneur `ui` peut donc modifier aussi `accounts.yaml`. Ne l'exposez qu'à des personnes autorisées à modifier le filtrage.
+- Les éditeurs écrivent dans `config/` : le conteneur `ui` peut donc modifier aussi `accounts.yaml`, et les utilisateurs authentifiés peuvent changer le fournisseur LLM ou activer l'application automatique. Ne l'exposez qu'à des personnes autorisées à modifier ces réglages.
 - Les commentaires `#` d'un `rules.yaml` édité à la main ne sont pas conservés par l'éditeur (l'ancienne version reste dans `config/rules.yaml.history/`) ; utilisez le champ `comment` de chaque règle.
 - Le moteur enregistre expéditeur, destinataire, sujet et date de chaque message pour l'afficher (`MAILFILTER_STORE_HEADERS=false` pour s'en abstenir) ; la base existante est migrée automatiquement.
 
