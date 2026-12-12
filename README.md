@@ -33,14 +33,12 @@ Tri automatique de boîtes mail IMAP, auto-hébergé. Le moteur (Lua / IMAPFilte
 ## Sécurité / fonctionnement
 
 - **Dry-run par défaut** : sans `MAILFILTER_APPLY=true`, aucune modification n'est faite sur le serveur ; les actions sont seulement journalisées (statut `simulated`).
-- En mode APPLY, seules les actions `move`/`review` (déplacement vers un dossier existant) sont possibles. Aucune suppression ni purge.
+- En mode APPLY, seules les actions `move`/`review` (déplacement vers un dossier existant) sont possibles. IMAPFilter peut marquer le message source `\Deleted` puis exécuter un `EXPUNGE` ; par défaut, cela supprime aussi les autres messages déjà marqués `\Deleted` dans cette boîte. Pour désactiver la purge automatique par compte, définir `expunge: false` dans `accounts.yaml` : les messages déplacés restent alors marqués `\Deleted` dans la boîte source jusqu'à une purge ultérieure.
 - **Statut d'action persistant** : chaque décision est enregistrée *après* l'action avec son statut (`applied`, `simulated`, `failed`, `skipped`, `not_required`). Un message n'est ignoré par le cache que si son action est terminée pour le mode courant ; une action échouée, ou simulée puis passée en APPLY, est rejouée au cycle suivant sans relire le message. Un changement du contenu des règles invalide le cache.
 - **Traitement incrémental** : le cycle liste d'abord les UID, charge le cache en une seule requête SQL, ignore les messages déjà traités et ne télécharge que les en-têtes des nouveaux (les plus récents d'abord). La structure MIME n'est lue que si une règle utilise `body_contains` / `has_attachment`, et seule la partie texte utile est téléchargée (jamais les pièces jointes).
 - La clé de cache est `(account_id, mailbox, UIDVALIDITY, UID)`. **UIDVALIDITY est détecté automatiquement** à chaque exécution par une commande `STATUS` via `openssl s_client` (`bin/imap_status.sh`, certificat vérifié sauf `tls_verify: false`). La valeur `uidvalidity` de `accounts.yaml` n'est qu'un repli facultatif ; en cas de différence, la valeur du serveur l'emporte.
 - Secrets lus dans la variable d'environnement référencée par `secret_env` ; aucun mot de passe dans le dépôt.
 - Une erreur sur un message n'interrompt pas le traitement du compte (journalisée, comptée dans `erreurs`).
-- **Attention** : IMAPFilter exécute un `EXPUNGE` de la boîte après chaque déplacement. Les messages déjà marqués `\Deleted` dans la boîte surveillée sont donc supprimés définitivement.
-
 
 ## Limites
 
@@ -63,6 +61,7 @@ Pas de rôles lecture/écriture et pas de révocation individuelle des sessions.
 | `MAILFILTER_STORE_HEADERS` | `true` | enregistre expéditeur, destinataire, sujet (tronqués à 200 caractères) et date de chaque message traité, pour l'interface web ; `false` pour ne stocker que les identifiants |
 
 - **Un seul processus par volume** : `entrypoint.sh` prend un verrou (`data/mailfilter.lock`) ; une seconde instance sur le même volume s'arrête avec une erreur.
+- **Purge IMAP par compte** : `expunge` dans `accounts.yaml` vaut `true` par défaut, pour conserver le comportement historique. À `false`, le moteur n'exécute pas la purge automatique après les déplacements (y compris les annulations) ; les messages sources restent marqués `\Deleted`.
 - **Backoff par compte** : un compte en échec (authentification, réseau) est mis en pause (`account_state` en base) sans retarder les autres, ce qui évite aussi le blocage du compte par le fournisseur. Si imapfilter lui-même échoue, la boucle espace aussi ses exécutions.
 - **Healthcheck** : chaque cycle écrit `data/last_run` ; `bin/healthcheck.sh` (HEALTHCHECK Docker) signale un cycle trop ancien ou aucun compte réussi.
 - **Annulation** : les déplacements appliqués sont journalisés. Pour les annuler (le message est retrouvé par Message-ID dans le dossier cible, puis ne sera plus jamais redéplacé) :

@@ -91,7 +91,8 @@ function M.run_account(cfg, adapter, rules, store, opts)
         else
             action_result = Actions.execute(conn, msg, action, {
                 apply = apply,
-                create_folders = opts.create_folders or cfg.create_folders == true
+                create_folders = opts.create_folders or cfg.create_folders == true,
+                expunge = cfg.expunge ~= false
             })
             if action_result.status == 'applied' then
                 moves = moves + 1

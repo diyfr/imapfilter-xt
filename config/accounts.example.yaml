@@ -11,4 +11,5 @@ accounts:
     # port: 993
     # tls_verify: true   # false pour un certificat auto-signé
     # create_folders: false   # true : crée les dossiers cibles manquants (sinon l'action est en échec)
+    # expunge: true   # false : désactive la purge IMAP après déplacement; les messages restent marqués \Deleted
     secret_env: MAILFILTER_IMAP_PADAWAN

@@ -31,11 +31,11 @@ var (
 	rootKeys        = keySet("version", "accounts")
 	accountKeys     = keySet(
 		"id", "server", "username", "ssl", "mailbox", "uidvalidity", "port",
-		"tls_verify", "create_folders", "secret_env", "llm",
+		"tls_verify", "create_folders", "expunge", "secret_env", "llm",
 	)
 	accountOrder = []string{
 		"id", "server", "username", "ssl", "mailbox", "uidvalidity", "port",
-		"tls_verify", "create_folders", "secret_env", "llm",
+		"tls_verify", "create_folders", "expunge", "secret_env", "llm",
 	}
 )
 
@@ -234,7 +234,7 @@ func Sanitize(value any) map[string]any {
 					if !ok || (env != "" && !envNamePattern.MatchString(env)) {
 						continue
 					}
-				case "ssl", "tls_verify", "create_folders", "llm":
+				case "ssl", "tls_verify", "create_folders", "expunge", "llm":
 					if _, ok := value.(bool); !ok {
 						continue
 					}
@@ -430,6 +430,7 @@ func Validate(value any) []Issue {
 		v.boolean(account, "ssl", path+".ssl")
 		v.boolean(account, "tls_verify", path+".tls_verify")
 		v.boolean(account, "create_folders", path+".create_folders")
+		v.boolean(account, "expunge", path+".expunge")
 		v.boolean(account, "llm", path+".llm")
 		v.integer(account, "port", path+".port", 1, 65535)
 		if value, exists := account["uidvalidity"]; exists {
@@ -460,6 +461,9 @@ func Warnings(value any) []Issue {
 		}
 		if account["create_folders"] == true {
 			out = append(out, Issue{Path: path + ".create_folders", Message: "le moteur pourra créer des dossiers IMAP manquants"})
+		}
+		if account["expunge"] == false {
+			out = append(out, Issue{Path: path + ".expunge", Message: "les messages marqués \\Deleted resteront dans la boîte source après déplacement"})
 		}
 	}
 	return out

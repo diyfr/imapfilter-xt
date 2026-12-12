@@ -30,6 +30,7 @@ const newAccount = () => ({
   secret_env: '',
   ssl: true,
   tls_verify: true,
+  expunge: true,
 });
 
 function banner(kind, text) {
@@ -208,6 +209,7 @@ function editor() {
     toggleField('Utiliser SSL/TLS', 'ssl', 'Désactivez seulement si le serveur impose une connexion sans SSL.'),
     toggleField('Vérifier le certificat TLS', 'tls_verify', 'À désactiver uniquement pour un certificat auto-signé.'),
     toggleField('Créer les dossiers cibles manquants', 'create_folders', 'Autorise le moteur à créer les dossiers de destination.'),
+    toggleField('Purger les messages marqués \\Deleted après déplacement', 'expunge', 'La purge supprime aussi les autres messages déjà marqués \\Deleted. Désactivez pour les laisser dans la boîte source.'),
     toggleField('Exclure ce compte du classement LLM', 'llm', 'Les règles continuent de s’appliquer.', true)),
   h('div', { class: 'pop-foot' },
     h('button', { type: 'button', onclick: () => { state.editing = null; state.draw(); } }, 'Annuler'),
@@ -235,6 +237,7 @@ function accountCard(account, index) {
       pill(account.ssl === false ? 'amber' : 'green', account.ssl === false ? 'Sans SSL' : 'SSL/TLS'),
       account.llm === false && pill('gray', 'LLM exclu'),
       account.create_folders === true && pill('blue', 'Création de dossiers'),
+      account.expunge === false && pill('amber', 'Purge désactivée'),
       h('span', { class: 'spacer' }),
       h('button', { disabled: !canEdit(), onclick: () => editAccount(index, account) }, icon('pencil', 13), 'Modifier'),
       h('button', {

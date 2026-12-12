@@ -30,6 +30,7 @@ accounts:
     username: padawan@exemple.fr
     ssl: true
     mailbox: INBOX
+    expunge: false
     # secret is only referenced by name
     secret_env: MAILFILTER_IMAP_PADAWAN
 `)
@@ -47,9 +48,28 @@ accounts:
 	if !strings.Contains(string(serialized), `username: "padawan@exemple.fr"`) {
 		t.Fatalf("chaîne non citée dans le YAML : %s", serialized)
 	}
+	if !strings.Contains(string(serialized), "expunge: false") {
+		t.Fatalf("option expunge absente du YAML sérialisé : %s", serialized)
+	}
+	if warnings := Warnings(doc); len(warnings) != 1 || warnings[0].Path != "accounts[1].expunge" {
+		t.Fatalf("avertissement expunge attendu, obtenu %+v", warnings)
+	}
 	if !HasYAMLComments(raw) || HasYAMLComments([]byte("username: \"tag#value\"\n")) {
 		t.Fatal("détection des commentaires YAML incorrecte")
 	}
+}
+
+func TestValidateRequiresBooleanExpunge(t *testing.T) {
+	doc := validDocument()
+	account := doc["accounts"].([]any)[0].(map[string]any)
+	account["expunge"] = "false"
+	issues := Validate(doc)
+	for _, issue := range issues {
+		if issue.Path == "accounts[1].expunge" {
+			return
+		}
+	}
+	t.Fatalf("expunge non booléen accepté : %+v", issues)
 }
 
 func TestValidateRejectsMalformedAccounts(t *testing.T) {

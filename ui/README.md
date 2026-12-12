@@ -156,7 +156,7 @@ L'API n'effectue aucun appel au fournisseur LLM. Elle signale toutefois quand un
 
 ## Éditeur de comptes
 
-La page **Comptes** lit et édite `accounts.yaml` via l'API, valide les champs et affiche les avertissements TLS et de création de dossiers. L'interface ne vérifie jamais si les secrets nommés par `secret_env` existent et ne propose pas de test de connexion IMAP : ces secrets restent dans l'environnement du moteur.
+La page **Comptes** lit et édite `accounts.yaml` via l'API, valide les champs et affiche les avertissements TLS, de création de dossiers et de purge IMAP. `expunge` est activé par défaut ; le désactiver conserve dans la boîte source les messages marqués `\Deleted` après déplacement. L'interface ne vérifie jamais si les secrets nommés par `secret_env` existent et ne propose pas de test de connexion IMAP : ces secrets restent dans l'environnement du moteur.
 
 L'écriture est atomique, conserve les permissions et refuse les révisions périmées (409). Les versions remplacées sont sauvegardées dans `accounts.yaml.history/` (30 dernières). Les commentaires YAML ne sont pas conservés dans le nouveau fichier, mais la version précédente complète est sauvegardée. La validation refuse les champs inconnus et retire les champs inconnus des réponses de lecture.
 

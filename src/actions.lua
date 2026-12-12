@@ -19,6 +19,25 @@ local function checked(label, fn)
     return value
 end
 
+function M.with_expunge(expunge, fn)
+    local previous_expunge = options.expunge
+    options.expunge = expunge ~= false
+
+    local ok, value = pcall(fn)
+
+    options.expunge = previous_expunge
+    if not ok then
+        error(value, 0)
+    end
+    return value
+end
+
+local function move_messages(mailbox, destination, msg, expunge)
+    return M.with_expunge(expunge, function()
+        return mailbox:move_messages(destination, {{mailbox, msg.uid}})
+    end)
+end
+
 -- Les serveurs utilisent '/' ou '.' comme séparateur : on compare sans tenir compte de ce détail.
 local function normalize(name)
     return (name:gsub('[%./]', '/'))
@@ -138,10 +157,10 @@ function M.execute(conn, msg, action, opts)
         return result('failed', "Impossible d'accéder à la boîte source ou cible")
     end
 
-    -- Déplacement uniquement : aucune suppression ni purge n'est jamais effectuée.
-    -- Les objets message d'IMAPFilter n'ont que des méthodes de lecture : le déplacement passe par la boîte.
+    -- IMAPFilter peut purger les messages marqués \Deleted pendant le déplacement ; le réglage est global,
+    -- on le limite donc à cet appel puis on restaure sa valeur précédente.
     local ok, move_err = checked('Déplacement IMAP', function()
-        return mailbox:move_messages(destination, {{mailbox, msg.uid}})
+        return move_messages(mailbox, destination, msg, opts.expunge ~= false)
     end)
 
     if not ok then

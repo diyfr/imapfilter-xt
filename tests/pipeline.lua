@@ -1,5 +1,7 @@
 -- Tests du pipeline avec un adaptateur IMAP factice et un vrai SQLite en mémoire.
 package.path = './src/?.lua;' .. package.path
+options = options or {}
+options.expunge = true
 local ok_sqlite = pcall(require, 'lsqlite3')
 if not ok_sqlite then
     print('SKIP - tests du pipeline (lsqlite3 absent)')
@@ -23,9 +25,11 @@ local SUBJECTS = {
 local function new_env(folders, uids)
     local env = {
         moves = {},
+        expunges = {},
         created = {},
         fetches = {},
         last_req = nil,
+        fail_move = false,
         uids = uids or {1, 2},
         folders = folders
     }
@@ -47,6 +51,10 @@ local function new_env(folders, uids)
             return {
                 name = name,
                 move_messages = function(box, dest, set)
+                    env.expunges[#env.expunges + 1] = options.expunge
+                    if env.fail_move then
+                        error('move failed')
+                    end
                     for _, item in ipairs(set) do
                         assert(item[1] == box, 'la boîte source doit être celle de la paire')
                         env.moves[#env.moves + 1] = name .. ':' .. tostring(item[2]) .. '->' .. tostring(dest.name)
@@ -105,7 +113,7 @@ end
 
 local compiled = compile()
 
-local function run(env, db, apply, extra)
+local function run(env, db, apply, extra, account_options)
     local opts = {
         compiled = compiled,
         rules_version = 'v1',
@@ -115,7 +123,8 @@ local function run(env, db, apply, extra)
         opts[k] = v
     end
     return Pipeline.run_account({
-        id = 'padawan'
+        id = 'padawan',
+        expunge = account_options and account_options.expunge
     }, env.adapter, Rules, db, opts)
 end
 
@@ -141,6 +150,8 @@ s = run(env, db, true)
 eq(s.retried, 1, 'apply : l’action simulée est rejouée')
 eq(#env.fetches, 2, 'apply : message non relu')
 eq(env.moves[1], 'INBOX:1->Factures', 'apply : message déplacé')
+eq(env.expunges[1], true, 'expunge activé par défaut')
+eq(options.expunge, true, 'option globale restaurée après déplacement')
 eq(status_of(db, 1), 'applied', 'apply : statut appliqué')
 
 s = run(env, db, true)
@@ -199,6 +210,26 @@ s = run(env, db, true, {
 eq(s.retried, 1, 'plafond : le message reporté est traité au cycle suivant')
 eq(#env.moves, 3, 'plafond : troisième déplacement')
 eq(status_of(db, 4), 'applied', 'plafond : appliqué')
+
+-- La purge peut être désactivée pour un compte sans affecter l'option globale.
+env = new_env({'INBOX', 'Factures'}, {1})
+db = Store.open(':memory:')
+s = run(env, db, true, nil, {
+    expunge = false
+})
+eq(env.expunges[1], false, 'expunge désactivé pour ce compte')
+eq(options.expunge, true, 'option globale restaurée après déplacement sans expunge')
+eq(status_of(db, 1), 'applied', 'déplacement appliqué sans purge')
+
+-- L'option globale est restaurée même si le déplacement échoue.
+env = new_env({'INBOX', 'Factures'}, {1})
+env.fail_move = true
+db = Store.open(':memory:')
+s = run(env, db, true, nil, {
+    expunge = false
+})
+eq(status_of(db, 1), 'failed', 'échec du déplacement enregistré')
+eq(options.expunge, true, 'option globale restaurée après erreur de déplacement')
 
 -- Plafond de lecture : reporté sans être perdu.
 env = new_env({'INBOX', 'Factures'}, {5, 4, 3})

@@ -55,7 +55,9 @@ for _, row in ipairs(rows) do
         end
         print(string.format('[undo] %s : %s -> %s', id, folder, row.mailbox))
         if apply then
-            if not found:move_messages(conn.account[row.mailbox]) then
+            if not Actions.with_expunge(cfg.expunge, function()
+                return found:move_messages(conn.account[row.mailbox])
+            end) then
                 error('déplacement impossible')
             end
             db:mark_undone(row, account_id)
