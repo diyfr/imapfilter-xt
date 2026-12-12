@@ -12,3 +12,4 @@ ui/
 docs/
 .env
 coverage.out
+k3s/

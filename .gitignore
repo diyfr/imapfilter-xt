@@ -17,3 +17,4 @@ docker/config/
 docker/data/
 tests/test*.lua
 coverage.out
+k3s/

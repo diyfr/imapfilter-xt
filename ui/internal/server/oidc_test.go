@@ -1,6 +1,9 @@
 package server
 
 import (
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -14,30 +17,49 @@ import (
 
 // fakeIdP simule un fournisseur OIDC (Pocket ID) : découverte, jeton, userinfo. Il vérifie PKCE et l'authentification du client.
 type fakeIdP struct {
-	srv       *httptest.Server
-	clientID  string
-	secret    string
-	redirect  string
-	challenge string // capturé depuis l'URL d'autorisation redirigée par le serveur testé
-	nonce     string
-	claims    map[string]any // surcharge des revendications du jeton d'identité (nil : suppression)
-	userinfo  map[string]any
-	issuer    string // surcharge de l'émetteur annoncé par la découverte
-	tokenCode int
-	userHits  int
+	srv        *httptest.Server
+	clientID   string
+	secret     string
+	redirect   string
+	challenge  string // capturé depuis l'URL d'autorisation redirigée par le serveur testé
+	nonce      string
+	claims     map[string]any // surcharge des revendications du jeton d'identité (nil : suppression)
+	userinfo   map[string]any
+	issuer     string // surcharge de l'émetteur annoncé par la découverte
+	tokenCode  int
+	userHits   int
+	privateKey *rsa.PrivateKey
+	keyID      string
+	tokenAlg   string
+	badSig     bool
 }
 
-func jwt(claims map[string]any) string {
+func jwt(p *fakeIdP, claims map[string]any) string {
 	enc := func(v any) string {
 		b, _ := json.Marshal(v)
 		return base64.RawURLEncoding.EncodeToString(b)
 	}
-	return enc(map[string]string{"alg": "RS256", "typ": "JWT"}) + "." + enc(claims) + ".c2lnbmF0dXJl"
+	alg := p.tokenAlg
+	if alg == "" {
+		alg = "RS256"
+	}
+	input := enc(map[string]string{"alg": alg, "kid": p.keyID, "typ": "JWT"}) + "." + enc(claims)
+	digest := sha256.Sum256([]byte(input))
+	signature, _ := rsa.SignPKCS1v15(rand.Reader, p.privateKey, crypto.SHA256, digest[:])
+	if p.badSig {
+		signature[0] ^= 0xff
+	}
+	return input + "." + base64.RawURLEncoding.EncodeToString(signature)
 }
 
 func newFakeIdP(t *testing.T) *fakeIdP {
 	t.Helper()
-	p := &fakeIdP{clientID: "ifxt", secret: "s3cret", redirect: "https://mail.example.org/auth/callback", tokenCode: 200}
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &fakeIdP{clientID: "ifxt", secret: "s3cret", redirect: "https://mail.example.org/auth/callback", tokenCode: 200,
+		privateKey: privateKey, keyID: "test-key"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		issuer := p.srv.URL
@@ -46,8 +68,22 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 		}
 		json.NewEncoder(w).Encode(map[string]any{
 			"issuer": issuer, "authorization_endpoint": p.srv.URL + "/authorize", "token_endpoint": p.srv.URL + "/token",
-			"userinfo_endpoint": p.srv.URL + "/userinfo", "token_endpoint_auth_methods_supported": []string{"client_secret_basic"},
+			"jwks_uri": p.srv.URL + "/jwks", "userinfo_endpoint": p.srv.URL + "/userinfo",
+			"token_endpoint_auth_methods_supported": []string{"client_secret_basic"},
 		})
+	})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
+		e := p.privateKey.PublicKey.E
+		var exponent []byte
+		for e > 0 {
+			exponent = append([]byte{byte(e)}, exponent...)
+			e >>= 8
+		}
+		json.NewEncoder(w).Encode(map[string]any{"keys": []map[string]string{{
+			"kty": "RSA", "kid": p.keyID, "use": "sig", "alg": "RS256",
+			"n": base64.RawURLEncoding.EncodeToString(p.privateKey.PublicKey.N.Bytes()),
+			"e": base64.RawURLEncoding.EncodeToString(exponent),
+		}}})
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -82,7 +118,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 				claims[k] = v
 			}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"id_token": jwt(claims), "access_token": "at-123", "token_type": "Bearer"})
+		json.NewEncoder(w).Encode(map[string]any{"id_token": jwt(p, claims), "access_token": "at-123", "token_type": "Bearer"})
 	})
 	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, r *http.Request) {
 		p.userHits++
@@ -231,16 +267,17 @@ func TestOIDCCallbackRejections(t *testing.T) {
 func TestOIDCIDTokenValidation(t *testing.T) {
 	now := time.Now()
 	cases := map[string]map[string]any{
-		"nonce différent":               {"nonce": "autre"},
-		"nonce absent":                  {"nonce": nil},
-		"jeton expiré":                  {"exp": now.Add(-10 * time.Minute).Unix()},
-		"émetteur inattendu":            {"iss": "https://evil.example"},
-		"audience inattendue":           {"aud": "autre-client"},
-		"audience multiple sans azp":    {"aud": []string{"ifxt", "autre"}},
-		"audience multiple mauvais azp": {"aud": []string{"ifxt", "autre"}, "azp": "autre"},
-		"sans sujet":                    {"sub": nil},
-		"émis dans le futur":            {"iat": now.Add(time.Hour).Unix()},
-		"sans expiration":               {"exp": nil},
+		"nonce différent":                    {"nonce": "autre"},
+		"nonce absent":                       {"nonce": nil},
+		"jeton expiré":                       {"exp": now.Add(-10 * time.Minute).Unix()},
+		"émetteur inattendu":                 {"iss": "https://evil.example"},
+		"audience inattendue":                {"aud": "autre-client"},
+		"audience multiple sans azp":         {"aud": []string{"ifxt", "autre"}},
+		"audience multiple mauvais azp":      {"aud": []string{"ifxt", "autre"}, "azp": "autre"},
+		"azp incorrect avec audience simple": {"azp": "autre"},
+		"sans sujet":                         {"sub": nil},
+		"émis dans le futur":                 {"iat": now.Add(time.Hour).Unix()},
+		"sans expiration":                    {"exp": nil},
 	}
 	for name, claims := range cases {
 		idp := newFakeIdP(t)
@@ -262,6 +299,47 @@ func TestOIDCIDTokenValidation(t *testing.T) {
 	}
 }
 
+func TestOIDCJWKSRejectsInvalidSignaturesAndAlgorithms(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mut  func(*fakeIdP)
+	}{
+		{name: "signature invalide", mut: func(p *fakeIdP) { p.badSig = true }},
+		{name: "algorithme non pris en charge", mut: func(p *fakeIdP) { p.tokenAlg = "none" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idp := newFakeIdP(t)
+			tc.mut(idp)
+			s := newOIDCServer(t, idp, nil)
+			flowC, q := startLogin(t, s, idp)
+			rec := callback(s, flowC, "code=good-code&state="+url.QueryEscape(q.Get("state")))
+			if rec.Code != 502 || cookieOf(rec, "__Host-"+sessionCookie) != nil {
+				t.Fatalf("jeton invalide accepté : %d", rec.Code)
+			}
+		})
+	}
+}
+
+func TestOIDCJWKSRefreshesAfterKeyRotation(t *testing.T) {
+	idp := newFakeIdP(t)
+	s := newOIDCServer(t, idp, nil)
+	login := func() *httptest.ResponseRecorder {
+		flowC, q := startLogin(t, s, idp)
+		return callback(s, flowC, "code=good-code&state="+url.QueryEscape(q.Get("state")))
+	}
+	if rec := login(); rec.Code != 302 {
+		t.Fatalf("première clé JWKS : %d", rec.Code)
+	}
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idp.privateKey, idp.keyID = privateKey, "rotated-key"
+	if rec := login(); rec.Code != 302 {
+		t.Fatalf("clé JWKS après rotation : %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestOIDCAuthorization(t *testing.T) {
 	type tc struct {
 		name    string
@@ -279,6 +357,10 @@ func TestOIDCAuthorization(t *testing.T) {
 		{name: "utilisateur non listé", cfg: func(o *OIDCConfig) { o.AllowedUsers = []string{"bob"} }, want: 403},
 		{name: "e-mail non vérifié ne suffit pas", cfg: func(o *OIDCConfig) { o.AllowedUsers = []string{"alice@example.org"} },
 			claims: map[string]any{"email_verified": false, "preferred_username": nil}, want: 403},
+		{name: "e-mail sans vérification ne suffit pas", cfg: func(o *OIDCConfig) { o.AllowedUsers = []string{"alice@example.org"} },
+			claims: map[string]any{"email_verified": nil, "preferred_username": nil}, want: 403},
+		{name: "e-mail avec vérification mal typée ne suffit pas", cfg: func(o *OIDCConfig) { o.AllowedUsers = []string{"alice@example.org"} },
+			claims: map[string]any{"email_verified": "true", "preferred_username": nil}, want: 403},
 		{name: "groupe dans le jeton", cfg: func(o *OIDCConfig) { o.AllowedGroups = []string{"admins"} },
 			claims: map[string]any{"groups": []string{"admins", "x"}}, want: 302},
 		{name: "groupe absent du jeton, trouvé via userinfo", cfg: func(o *OIDCConfig) { o.AllowedGroups = []string{"family"} }, want: 302, userHit: true},

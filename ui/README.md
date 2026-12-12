@@ -105,7 +105,7 @@ MAILFILTER_UI_OIDC_CLIENT_SECRET=…
 MAILFILTER_UI_SESSION_SECRET=…
 ```
 
-Le conteneur de l'interface doit pouvoir joindre l'émetteur (l'échange du code se fait de serveur à serveur) ; avec Pocket ID sur le même réseau Docker, utilisez `INTERNAL_APP_URL` côté Pocket ID si l'adresse publique n'est pas résolvable depuis ce réseau. Le parcours a été vérifié contre Pocket ID 2.x (découverte, consentement, code, jeton, groupes, déconnexion).
+Le conteneur de l'interface doit pouvoir joindre l'émetteur (l'échange du code et la lecture du JWKS se font de serveur à serveur) ; avec Pocket ID sur le même réseau Docker, utilisez `INTERNAL_APP_URL` côté Pocket ID si l'adresse publique n'est pas résolvable depuis ce réseau. Le parcours a été vérifié contre Pocket ID 2.x (découverte, consentement, code, jeton, groupes, déconnexion).
 
 Particularités :
 
@@ -198,7 +198,7 @@ Le document de comptes suit la forme de [../config/accounts.example.yaml](../con
 
 ## Sécurité
 
-- **Authentification** : trois modes (voir plus haut). Identifiant et mot de passe comparés en temps constant (empreintes SHA-256) ; une adresse est bloquée 5 minutes après 10 échecs, et chaque échec est ralenti. Cookies de session signés, `HttpOnly`, `SameSite=Lax` ; connexion et déconnexion exigent aussi l'en-tête des écritures. OIDC : `state`, `nonce` et PKCE S256, vérification de l'émetteur, du client et de l'expiration.
+- **Authentification** : trois modes (voir plus haut). Identifiant et mot de passe comparés en temps constant (empreintes SHA-256) ; une adresse est bloquée 5 minutes après 10 échecs, et chaque échec est ralenti. Cookies de session signés, `HttpOnly`, `SameSite=Lax` ; connexion et déconnexion exigent aussi l'en-tête des écritures. OIDC : `state`, `nonce` et PKCE S256, signature des ID Tokens vérifiée avec le JWKS du fournisseur (`RS256/384/512`, `PS256/384/512`, `ES256/384/512`), puis validation de l'émetteur, du client et des dates.
 - **CORS** : seule l'origine de `MAILFILTER_UI_URL` (ou celle de l'hôte de la requête) est acceptée ; les autres reçoivent 403, y compris en pré-requête `OPTIONS`.
 - **Écritures** (`PUT`, `POST`) : en plus de l'authentification et du contrôle d'origine, l'en-tête `X-Requested-With: mailfilter-ui` et `Content-Type: application/json` sont exigés ; corps limité à 2 Mo, champs inconnus refusés.
 - **Base en lecture seule** : connexion SQLite `mode=ro`. Aucun SQL construit à partir de valeurs utilisateur : requêtes paramétrées, colonnes de tri et de filtre en liste blanche, jokers `LIKE` échappés.
